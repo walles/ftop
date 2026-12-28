@@ -1,6 +1,8 @@
 package loginhistory
 
 import (
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -184,6 +186,12 @@ func TestUserAtLogsUnexpectedLastOutput(t *testing.T) {
 }
 
 func TestGetUsersAtSmoke(t *testing.T) {
+	_, lastErr := exec.LookPath("last")
+	_, wtmpErr := os.Stat(WTMP_PATH)
+	if lastErr != nil && wtmpErr != nil {
+		t.Skipf("No login history on this system: %v, %v", lastErr, wtmpErr)
+	}
+
 	_, err := GetUsersAt(time.Now())
 	assert.Equal(t, err, nil)
 }
