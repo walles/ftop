@@ -2,6 +2,12 @@
 
 set -e -o pipefail
 
+# The macOS binaries need CGO, and building those requires the macOS SDK
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "ERROR: Releases must be made on macOS, the macOS binaries can't be built elsewhere"
+  exit 1
+fi
+
 # Bail if we're on a dirty version
 if [ -n "$(git diff HEAD --stat)" ]; then
   echo "ERROR: Please commit all changes before doing a release"
