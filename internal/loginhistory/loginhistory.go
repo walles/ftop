@@ -1,7 +1,10 @@
 package loginhistory
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,7 +36,25 @@ var lastLineRe = regexp.MustCompile(
 
 var durationRe = regexp.MustCompile(`^(([0-9]+)\+)?([0-9][0-9]):([0-9][0-9])$`)
 
+// Find out who was logged in when a now running process started.
+//
+// Some Linux distributions don't install "last" by default. If it's missing we
+// read the file it would have read. If it's there we use it, because it knows
+// where its distribution keeps the login history. That can be an SQLite
+// database, and then the wtmp file is missing or outdated.
 func GetUsersAt(timestamp time.Time) ([]string, error) {
+	if _, err := exec.LookPath("last"); err == nil {
+		return getUsersFromLast(timestamp)
+	}
+
+	users, err := getUsersFromWtmp(timestamp)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("\"last\" is not installed, and: %w", err)
+	}
+	return users, err
+}
+
+func getUsersFromLast(timestamp time.Time) ([]string, error) {
 	users := make(map[string]struct{})
 	// util.Exec() strips locale environment variables, but preserves the TZ
 	// environment variable. "last" formats timestamps in that TZ, so parse using
@@ -51,13 +72,17 @@ func GetUsersAt(timestamp time.Time) ([]string, error) {
 		return nil, err
 	}
 
-	sorted := make([]string, 0, len(users))
-	for user := range users {
-		sorted = append(sorted, user)
+	return sortedKeys(users), nil
+}
+
+func sortedKeys(set map[string]struct{}) []string {
+	sorted := make([]string, 0, len(set))
+	for key := range set {
+		sorted = append(sorted, key)
 	}
 	slices.Sort(sorted)
 
-	return sorted, nil
+	return sorted
 }
 
 func userAt(line string, timestamp, now time.Time) *string {
