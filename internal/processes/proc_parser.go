@@ -14,14 +14,14 @@ import (
 const PROC_TICK = 10 * time.Millisecond
 
 // Contents of some files in /proc/<pid>/
-type ProcFiles struct {
+type procFiles struct {
 	Stat    string
 	Status  string
 	Cmdline string
 }
 
 // System wide numbers needed for making sense of the per-process ones
-type ProcSystemInfo struct {
+type procSystemInfo struct {
 	Now           time.Time
 	Uptime        time.Duration // At Now, including time spent suspended
 	MemoryTotalKb uint64
@@ -166,10 +166,7 @@ func procCmdlineToString(cmdline string, stat *procStat) string {
 }
 
 // Parents and children are not filled in, GetAll() does that.
-//
-// Exported to keep the linter from calling this (and everything it calls)
-// unused on platforms without /proc.
-func ParseProcFiles(files ProcFiles, system ProcSystemInfo) (*Process, error) {
+func parseProcFiles(files procFiles, system procSystemInfo) (*Process, error) {
 	stat, err := parseProcStat(files.Stat)
 	if err != nil {
 		return nil, err

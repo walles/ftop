@@ -13,13 +13,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// Not used on Linux, but tested there. This keeps the linter from complaining.
+var _ = getAllFromPs
+
 func getAllForPlatform() (map[int]*Process, error) {
-	return GetAllFromProc()
+	return getAllFromProc()
 }
 
 // List all processes by reading /proc, keyed by PID. Parents and children are
 // not filled in, GetAll() does that.
-func GetAllFromProc() (map[int]*Process, error) {
+func getAllFromProc() (map[int]*Process, error) {
 	system, err := getProcSystemInfo()
 	if err != nil {
 		return nil, err
@@ -50,7 +53,7 @@ func GetAllFromProc() (map[int]*Process, error) {
 			return nil, fmt.Errorf("failed to read process %s: %w", name, err)
 		}
 
-		proc, err := ParseProcFiles(files, system)
+		proc, err := parseProcFiles(files, system)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse process %s: %w", name, err)
 		}
@@ -72,43 +75,43 @@ func isProcessUnavailable(err error) bool {
 		errors.Is(err, fs.ErrPermission)
 }
 
-func readProcFiles(dir string) (ProcFiles, error) {
+func readProcFiles(dir string) (procFiles, error) {
 	stat, err := os.ReadFile(filepath.Join(dir, "stat"))
 	if err != nil {
-		return ProcFiles{}, err
+		return procFiles{}, err
 	}
 
 	status, err := os.ReadFile(filepath.Join(dir, "status"))
 	if err != nil {
-		return ProcFiles{}, err
+		return procFiles{}, err
 	}
 
 	cmdline, err := os.ReadFile(filepath.Join(dir, "cmdline"))
 	if err != nil {
-		return ProcFiles{}, err
+		return procFiles{}, err
 	}
 
-	return ProcFiles{
+	return procFiles{
 		Stat:    string(stat),
 		Status:  string(status),
 		Cmdline: string(cmdline),
 	}, nil
 }
 
-func getProcSystemInfo() (ProcSystemInfo, error) {
+func getProcSystemInfo() (procSystemInfo, error) {
 	// Process start times in /proc are relative to this clock
 	var uptime unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &uptime); err != nil {
-		return ProcSystemInfo{}, fmt.Errorf("failed to get uptime: %w", err)
+		return procSystemInfo{}, fmt.Errorf("failed to get uptime: %w", err)
 	}
 	now := time.Now()
 
 	var sysinfo unix.Sysinfo_t
 	if err := unix.Sysinfo(&sysinfo); err != nil {
-		return ProcSystemInfo{}, fmt.Errorf("failed to get memory size: %w", err)
+		return procSystemInfo{}, fmt.Errorf("failed to get memory size: %w", err)
 	}
 
-	return ProcSystemInfo{
+	return procSystemInfo{
 		Now:           now,
 		Uptime:        time.Duration(uptime.Nano()),
 		MemoryTotalKb: uint64(sysinfo.Totalram) * uint64(sysinfo.Unit) / 1024,

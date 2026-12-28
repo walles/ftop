@@ -7,14 +7,14 @@ import (
 	"github.com/walles/ftop/internal/assert"
 )
 
-var testProcSystemInfo = ProcSystemInfo{
+var testProcSystemInfo = procSystemInfo{
 	Now:           time.Date(2026, time.December, 28, 10, 31, 37, 0, time.UTC),
 	Uptime:        2000 * time.Second,
 	MemoryTotalKb: 1000000,
 }
 
 func TestParseProcFiles_HappyPath(t *testing.T) {
-	proc, err := ParseProcFiles(ProcFiles{
+	proc, err := parseProcFiles(procFiles{
 		Stat: "17451 (bash) S 15640 17451 17451 0 -1 4194304 378 835 0 0 1234 56 1 2 20 0 1 0 122999 14036992 988 " +
 			"18446744073709551615 107787732594688 107787733653921 140720477767072 0 0 0 65536 4 65536 1 0 0 17 2 0 0 0 0 0\n",
 		Status: `Name:	bash
@@ -54,7 +54,7 @@ Threads:	1
 }
 
 func TestParseProcFiles_KernelThread(t *testing.T) {
-	proc, err := ParseProcFiles(ProcFiles{
+	proc, err := parseProcFiles(procFiles{
 		Stat:   "9 (kworker/0:0H-events_highpri) I 2 0 0 0 -1 69238880 0 0 0 0 0 3 0 0 0 -20 1 0 4 0 0",
 		Status: "Name:	kworker/0:0H-events_highpri\nUid:	0	0	0	0\n",
 	}, testProcSystemInfo)
@@ -66,7 +66,7 @@ func TestParseProcFiles_KernelThread(t *testing.T) {
 }
 
 func TestParseProcFiles_Zombie(t *testing.T) {
-	proc, err := ParseProcFiles(ProcFiles{
+	proc, err := parseProcFiles(procFiles{
 		Stat:   "33121 (true) Z 33118 33118 33078 0 -1 4227084 0 0 0 0 0 0 0 0 20 0 1 0 150000 0 0",
 		Status: "Name:	true\nUid:	1000	1000	1000	1000\n",
 	}, testProcSystemInfo)
@@ -77,7 +77,7 @@ func TestParseProcFiles_Zombie(t *testing.T) {
 
 // Processes started after we checked the uptime have a negative age
 func TestParseProcFiles_StartedAfterSnapshot(t *testing.T) {
-	proc, err := ParseProcFiles(ProcFiles{
+	proc, err := parseProcFiles(procFiles{
 		Stat:    "123 (new) R 1 0 0 0 -1 0 0 0 0 0 1 0 0 0 20 0 1 0 200001 0 0",
 		Status:  "Uid:	0	0	0	0\n",
 		Cmdline: "new\x00",
@@ -104,7 +104,7 @@ func TestParseProcFiles_Malformed(t *testing.T) {
 	const goodStat = "123 (x) R 1 0 0 0 -1 0 0 0 0 0 1 0 0 0 20 0 1 0 99 0 0"
 	const goodStatus = "Uid:	0	0	0	0\n"
 
-	for _, files := range []ProcFiles{
+	for _, files := range []procFiles{
 		{Stat: "", Status: goodStatus},
 		{Stat: "123 no name", Status: goodStatus},
 		{Stat: "123 (x) R 1", Status: goodStatus},
@@ -112,7 +112,7 @@ func TestParseProcFiles_Malformed(t *testing.T) {
 		{Stat: goodStat, Status: "Uid:	0\n"},
 		{Stat: goodStat, Status: goodStatus + "VmRSS:	many kB\n"},
 	} {
-		_, err := ParseProcFiles(files, testProcSystemInfo)
+		_, err := parseProcFiles(files, testProcSystemInfo)
 		if err == nil {
 			t.Errorf("Expected an error for %+v", files)
 		}

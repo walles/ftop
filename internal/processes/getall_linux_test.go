@@ -101,11 +101,11 @@ func TestGetAllFromProc_AgreesWithPs(t *testing.T) {
 		// Let the processes above get where they are going
 		time.Sleep(100 * time.Millisecond)
 
-		before, err := GetAllFromProc()
+		before, err := getAllFromProc()
 		assert.Equal(t, err, nil)
-		ps, err := GetAllFromPs()
+		ps, err := getAllFromPs()
 		assert.Equal(t, err, nil)
-		after, err := GetAllFromProc()
+		after, err := getAllFromProc()
 		assert.Equal(t, err, nil)
 
 		for _, pid := range []int{1, os.Getpid(), zombiePid, oddPid} {
@@ -155,7 +155,7 @@ func TestGetAllFromProc_SubSecondCpuTime(t *testing.T) {
 	const burn = 300 * time.Millisecond
 
 	getCpuTime := func() time.Duration {
-		procs, err := GetAllFromProc()
+		procs, err := getAllFromProc()
 		assert.Equal(t, err, nil)
 		return *procs[os.Getpid()].CpuTime
 	}
@@ -176,7 +176,7 @@ func TestGetAllFromProc_SubSecondCpuTime(t *testing.T) {
 
 func BenchmarkGetAllFromProc(b *testing.B) {
 	for b.Loop() {
-		if _, err := GetAllFromProc(); err != nil {
+		if _, err := getAllFromProc(); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -184,7 +184,7 @@ func BenchmarkGetAllFromProc(b *testing.B) {
 
 func BenchmarkGetAllFromPs(b *testing.B) {
 	for b.Loop() {
-		if _, err := GetAllFromPs(); err != nil {
+		if _, err := getAllFromPs(); err != nil {
 			b.Fatal(err)
 		}
 	}

@@ -11,8 +11,7 @@ import (
 // filled in, GetAll() does that.
 //
 // Works on all platforms, but not all of them use it, see getAllForPlatform().
-// Exported to keep the linter from calling it unused on the ones that don't.
-func GetAllFromPs() (map[int]*Process, error) {
+func getAllFromPs() (map[int]*Process, error) {
 	command := []string{
 		"/bin/ps",
 		"-ax",
