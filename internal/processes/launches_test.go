@@ -157,6 +157,45 @@ func TestIncrementLaunchCount_parentlessNonInitGoesUnderVirtualParent(t *testing
 	})
 }
 
+// Kernel workers are named after what they are doing right now, or did last. The
+// launches should be about the workers, not about what they were up to when we
+// happened to look.
+func TestIncrementLaunchCount_kernelWorkerActivityIgnored(t *testing.T) {
+	init := Process{Pid: 1, Cmdline: "init"}
+
+	var root *LaunchNode
+	for i, cmdline := range []string{
+		// Same worker name, different activities
+		"[kworker/u64:12-kcryptd-252:1-1]",
+		"[kworker/u64:12+events_unbound]",
+		"[kworker/u64:12]",
+
+		// High priority
+		"[kworker/0:1H-kblockd]",
+
+		// Rescuers are named after their work queues, those names never change
+		"[kworker/R-nvme-reset-wq]",
+		"[kworker/R-nvme-delete-wq]",
+
+		// Not a kworker
+		"[jbd2/dm-1-8]",
+	} {
+		root = incrementLaunchCount(root, &Process{Pid: 100 + i, Cmdline: cmdline, parent: &init})
+	}
+
+	assertAncestry(t, root, ancestry{
+		Command:     "init",
+		LaunchCount: 0,
+		Children: []ancestry{
+			{Command: "[kworker/u64:12]", LaunchCount: 3},
+			{Command: "[kworker/0:1H]", LaunchCount: 1},
+			{Command: "[kworker/R-nvme-reset-wq]", LaunchCount: 1},
+			{Command: "[kworker/R-nvme-delete-wq]", LaunchCount: 1},
+			{Command: "[jbd2/dm-1-8]", LaunchCount: 1},
+		},
+	})
+}
+
 type ancestry struct {
 	Pid         int
 	Command     string
