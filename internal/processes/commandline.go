@@ -178,8 +178,22 @@ func exists(path string) existence {
 	}
 }
 
+func isShell(executable string) bool {
+	return slices.Contains([]string{"sh", "bash", "zsh", "fish"}, filepath.Base(executable))
+}
+
+// If this returns true, what comes next is shell code. Note that the shell isn't
+// necessarily first: "sudo sh -c ..."
+func endsWithShellDashC(argv []string) bool {
+	return len(argv) >= 2 && argv[len(argv)-1] == "-c" && isShell(argv[len(argv)-2])
+}
+
 // Convert "ls dir/" into ["ls", "dir/"]. Also handle spaces, so it can convert
 // "ls My Documents/" into ["ls", "My Documents/"].
+//
+// Shell code becomes one single argument, just like when it was passed to the
+// shell: ["sh", "-c", "cd /some/dir && echo hello"]. We can't tell where the
+// code ends, so any arguments after it will be included.
 //
 // The exists function is called to check if a path exists on the filesystem. It
 // is a parameter of its own for testability reasons.
@@ -198,6 +212,11 @@ func cmdlineToSlice(cmdline string, exists func(string) existence) ([]string, er
 
 		merged = append(merged, strings.Join(baseSplit[i:i+cc], " "))
 		i += cc
+
+		if i < len(baseSplit) && endsWithShellDashC(merged) {
+			merged = append(merged, strings.Join(baseSplit[i:], " "))
+			break
+		}
 	}
 
 	return merged, nil
@@ -262,31 +281,25 @@ func cmdlineToCommandInternal(cmdline string, pid int, user string) string {
 	return argvToCommand(strings.Fields(cmdline))
 }
 
-// Convert "sh -c cd /some/dir && echo hello" to just "echo hello".
+// Convert ["sh", "-c", "cd /some/dir && echo hello"] to just ["echo", "hello"].
 func stripShellPrefix(argv []string) []string {
-	shell := filepath.Base(argv[0])
-	if !slices.Contains([]string{"sh", "bash", "zsh", "fish"}, shell) {
+	if len(argv) < 3 || !isShell(argv[0]) || argv[1] != "-c" {
 		return argv
 	}
 
-	if len(argv) >= 3 && argv[1] == "-c" && strings.TrimSpace(argv[2]) != "" {
-		// With exact arguments, argv[2] is all of the shell code: "cd /some/dir &&
-		// echo hello". Split it into words. Not a shell parser, but good enough for
-		// finding the name of the command.
-		argv = slices.Concat(argv[:2], strings.Fields(argv[2]), argv[3:])
+	// Not a shell parser, but good enough for finding the name of the command
+	code := strings.Fields(argv[2])
+	if len(code) == 0 {
+		return argv
 	}
 
-	// "sh -c cd /some/dir && echo hello"
-	if len(argv) >= 6 && argv[1] == "-c" && argv[2] == "cd" && argv[4] == "&&" {
-		return argv[5:]
+	// "cd /some/dir && echo hello"
+	if len(code) >= 4 && code[0] == "cd" && code[2] == "&&" {
+		return code[3:]
 	}
 
-	// "sh -c which minikube"
-	if len(argv) >= 3 && argv[1] == "-c" {
-		return argv[2:]
-	}
-
-	return argv
+	// "which minikube"
+	return code
 }
 
 func argvToCommand(argv []string) string {

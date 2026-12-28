@@ -191,6 +191,7 @@ func TestParseProcFiles_Commands(t *testing.T) {
 		"sh\x00-c\x00cd /no-such && echo hello\x00":            "echo",
 		"sh\x00-c\x00\n  cd /no-such &&\n  /bin/echo hi\n\x00": "echo",
 		"sh\x00-c\x00which minikube\x00":                       "which minikube",
+		"sh\x00-c\x00\x00name\x00":                             "sh",
 		"sudo\x00sh\x00-c\x00git status\x00":                   "sudo git status",
 	} {
 		assert.Equal(t, procFromCmdline(t, cmdline).Command(), expected)
