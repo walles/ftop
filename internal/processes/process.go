@@ -199,8 +199,8 @@ func GetAll() ([]*Process, error) {
 	// Resolve parent-child relationships
 	resolveLinks(processes)
 
-	// Without this our own regular helper launches will mess up the launched
-	// commands view.
+	// Without this, the ps, iostat and netstat processes we keep launching would
+	// mess up the launched commands view.
 	removeSelfChildren(processes, os.Getpid())
 
 	processList := make([]*Process, 0, len(processes))
