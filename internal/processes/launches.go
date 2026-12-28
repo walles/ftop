@@ -37,8 +37,10 @@ func updateLaunches(root *LaunchNode, matching ProcessMatching) *LaunchNode {
 	return root
 }
 
-// Kernel workers change names depending on what they are doing. Leave that part
-// out, it has nothing to do with what was launched.
+// Kernel workers change names depending on what they are doing. The same worker
+// can be "[kworker/u64:15-kcryptd-252:1-1]" one moment and
+// "[kworker/u64:15-events_unbound]" the next. Call it "[kworker/u64:15]", the
+// rest has nothing to do with what was launched.
 func launchName(process *Process) string {
 	return kernelWorkerWithActivity.ReplaceAllString(process.Command(), "$1]")
 }
