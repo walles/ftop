@@ -209,3 +209,44 @@ func TestParseProcFiles_CommandLeavesArgumentsAlone(t *testing.T) {
 		assert.SlicesEqual(t, proc.DisplayCommandLine(), args)
 	}
 }
+
+// Create one process with exact arguments, like from /proc, and one where we
+// have to guess them, like from ps
+func procAndPsProcesses(t *testing.T, args []string) (fromProc *Process, fromPs *Process) {
+	fromProc = procFromCmdline(t, strings.Join(args, "\x00")+"\x00")
+	fromPs = &Process{Pid: 123, Cmdline: strings.Join(args, " ")}
+	return fromProc, fromPs
+}
+
+func TestGuessedArgumentsMatchExactOnes(t *testing.T) {
+	for _, testCase := range []struct {
+		args    []string
+		command string
+	}{
+		{[]string{"sh", "-c", "cd /no-such && echo hello"}, "echo"},
+		{[]string{"sudo", "sh", "-c", "git status"}, "sudo git status"},
+		{[]string{"/bin/bash", "-c", "which minikube"}, "which minikube"},
+		{[]string{"git", "-c", "a=b", "status"}, "git status"},
+		{[]string{"python3", "/no-such/script.py", "arg"}, "script.py"},
+	} {
+		fromProc, fromPs := procAndPsProcesses(t, testCase.args)
+
+		assert.Equal(t, fromProc.Command(), testCase.command)
+		assert.Equal(t, fromPs.Command(), testCase.command)
+
+		assert.SlicesEqual(t, fromProc.DisplayCommandLine(), testCase.args)
+		assert.SlicesEqual(t, fromPs.DisplayCommandLine(), testCase.args)
+	}
+}
+
+// ps doesn't say where the shell code ends
+func TestGuessedArgumentsAfterShellCode(t *testing.T) {
+	args := []string{"sh", "-c", `/no-such/foo "$1"`, "name", "arg"}
+	fromProc, fromPs := procAndPsProcesses(t, args)
+
+	assert.Equal(t, fromProc.Command(), "foo")
+	assert.Equal(t, fromPs.Command(), "foo")
+
+	assert.SlicesEqual(t, fromProc.DisplayCommandLine(), args)
+	assert.SlicesEqual(t, fromPs.DisplayCommandLine(), []string{"sh", "-c", `/no-such/foo "$1" name arg`})
+}
