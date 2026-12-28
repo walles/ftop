@@ -169,8 +169,7 @@ func (tracker *Tracker) Processes() []Process {
 			// times relative to our start time.
 			baseProc, ok := tracker.baseline[proc.Pid]
 
-			// SameAs() protects against reused PIDs while tolerating etime's
-			// one-second start time precision.
+			// SameAs() protects against reused PIDs
 			if ok && proc.SameAs(baseProc) && proc.CpuTime != nil && baseProc.CpuTime != nil {
 				adjusted := *proc.CpuTime - *baseProc.CpuTime
 				proc.CpuTime = &adjusted

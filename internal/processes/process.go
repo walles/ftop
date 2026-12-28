@@ -36,6 +36,8 @@ const MAX_PS_DURATION = 5 * time.Second
 
 // Tolerance for matching same-PID processes across snapshots. If PIDs match and
 // start times match within this tolerance, we consider it the same process.
+//
+// Processes with exact start times have to match exactly, see SameAs().
 const SAME_PROCESS_STARTTIME_TOLERANCE = ETIME_PRECISION + MAX_PS_DURATION
 
 type Process struct {
@@ -50,6 +52,11 @@ type Process struct {
 	DeduplicationSuffix string
 
 	startTime time.Time
+
+	// Identifies the process together with the PID, see SameAs(). Counted in
+	// PROC_TICKs since boot, so unlike startTime it's unaffected by system clock
+	// changes. Nil for processes coming from ps.
+	startTicks *uint64
 
 	Username string
 
@@ -184,41 +191,16 @@ func uidToUsername(uid int) string {
 type timeAnomalyError error
 
 func GetAll() ([]*Process, error) {
-	command := []string{
-		"/bin/ps",
-		"-ax",
-		"-o",
-		"pid=,ppid=,rss=,etime=,uid=,pcpu=,time=,%mem=,command=",
-	}
-
-	processes := make(map[int]*Process, 0)
-
-	startedAt := time.Now()
-	err := util.Exec(command, func(line string) error {
-		proc, err := psLineToProcess(line, startedAt)
-		if err != nil {
-			return err
-		}
-
-		processes[proc.Pid] = proc
-		return nil
-	})
-
+	processes, err := getAllForPlatform()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get process list: %v", err)
-	}
-
-	if time.Since(startedAt) > MAX_PS_DURATION {
-		return nil, timeAnomalyError(fmt.Errorf("ps command took %s, max allowed is %s",
-			util.FormatDuration(time.Since(startedAt)),
-			util.FormatDuration(MAX_PS_DURATION)))
+		return nil, err
 	}
 
 	// Resolve parent-child relationships
 	resolveLinks(processes)
 
-	// Without this our every-second calls to ps will mess up the launched
-	// commands view.
+	// Without this, the ps, iostat and netstat processes we keep launching would
+	// mess up the launched commands view.
 	removeSelfChildren(processes, os.Getpid())
 
 	processList := make([]*Process, 0, len(processes))
@@ -348,9 +330,17 @@ func (p *Process) CpuTimeString() string {
 	return util.FormatDuration(*p.CpuTime)
 }
 
+func haveExactStartTimes(a, b *Process) bool {
+	return a.startTicks != nil && b.startTicks != nil
+}
+
 func (p *Process) SameAs(other *Process) bool {
 	if p.Pid != other.Pid {
 		return false
+	}
+
+	if haveExactStartTimes(p, other) {
+		return *p.startTicks == *other.startTicks
 	}
 
 	delta := p.startTime.Sub(other.startTime).Abs()

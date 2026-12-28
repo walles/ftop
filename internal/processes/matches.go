@@ -68,8 +68,15 @@ func buildProcessMatches(previous, current map[int]*Process) (ProcessMatching, e
 	// If two or more mismatches share the same delta fraction, this indicates
 	// that we (ftop) were paused while getting the snapshot, rather than actual
 	// PID reuse. Treat those as matched rather than real PID reuse.
+	//
+	// Exact start times don't shift when we're paused, so mismatches between
+	// those are always real.
 	bySubsecondDelta := make(map[time.Duration][]int, len(mismatches))
 	for i, m := range mismatches {
+		if haveExactStartTimes(m.old, m.new) {
+			continue
+		}
+
 		key := m.delta % time.Second
 		bySubsecondDelta[key] = append(bySubsecondDelta[key], i)
 	}

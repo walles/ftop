@@ -165,3 +165,22 @@ func TestProcessCommandLine_PreservesArgsOnInvalidCoalescingInput(t *testing.T) 
 	commandLine := process.DisplayCommandLine()
 	assert.SlicesEqual(t, commandLine, []string{"/tmp/\x00", "broken"})
 }
+
+func TestProcessSameAs_ExactStartTimes(t *testing.T) {
+	base := time.Date(2026, time.March, 15, 8, 51, 33, 0, time.Local)
+	ticks := uint64(1000)
+	sameTicks := uint64(1000)
+	nextTick := uint64(1001)
+
+	proc := &Process{Pid: 1234, startTime: base, startTicks: &ticks}
+
+	// Setting the system clock moves the start time but not the ticks
+	clockChanged := &Process{Pid: 1234, startTime: base.Add(time.Hour), startTicks: &sameTicks}
+	assert.Equal(t, proc.SameAs(clockChanged), true)
+
+	pidReused := &Process{Pid: 1234, startTime: base.Add(PROC_TICK), startTicks: &nextTick}
+	assert.Equal(t, proc.SameAs(pidReused), false)
+
+	otherPid := &Process{Pid: 1235, startTime: base, startTicks: &sameTicks}
+	assert.Equal(t, proc.SameAs(otherPid), false)
+}
