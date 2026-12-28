@@ -4,6 +4,9 @@ import (
 	"os"
 )
 
+// The total is what the kernel can hand out, which is less than the installed
+// amount. Firmware, the kernel itself and any crash dump reservation have
+// already taken their shares. Expect something like 30GB on a 32GB machine.
 func getMemoryUsage() (usedBytes uint64, totalBytes uint64, err error) {
 	memInfo, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
