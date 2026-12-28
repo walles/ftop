@@ -250,3 +250,20 @@ func TestGuessedArgumentsAfterShellCode(t *testing.T) {
 	assert.SlicesEqual(t, fromProc.DisplayCommandLine(), args)
 	assert.SlicesEqual(t, fromPs.DisplayCommandLine(), []string{"sh", "-c", `/no-such/foo "$1" name arg`})
 }
+
+// The value of -Djdk.java.options is a list of options. Based on a Maven daemon
+// command line.
+func TestJdkJavaOptions(t *testing.T) {
+	args := []string{
+		"/usr/lib/jvm/java-24/bin/java",
+		"-classpath",
+		"/no-such/plexus-classworlds-2.8.0.jar",
+		"-Djdk.java.options=--add-opens java.base/java.io=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED",
+		"-Dmvnd.noDaemon=false",
+		"org.codehaus.plexus.classworlds.launcher.Launcher",
+	}
+	fromProc, fromPs := procAndPsProcesses(t, args)
+
+	assert.Equal(t, fromProc.Command(), "Launcher")
+	assert.Equal(t, fromPs.Command(), "Launcher")
+}
