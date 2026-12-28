@@ -184,40 +184,15 @@ func uidToUsername(uid int) string {
 type timeAnomalyError error
 
 func GetAll() ([]*Process, error) {
-	command := []string{
-		"/bin/ps",
-		"-ax",
-		"-o",
-		"pid=,ppid=,rss=,etime=,uid=,pcpu=,time=,%mem=,command=",
-	}
-
-	processes := make(map[int]*Process, 0)
-
-	startedAt := time.Now()
-	err := util.Exec(command, func(line string) error {
-		proc, err := psLineToProcess(line, startedAt)
-		if err != nil {
-			return err
-		}
-
-		processes[proc.Pid] = proc
-		return nil
-	})
-
+	processes, err := getAllForPlatform()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get process list: %v", err)
-	}
-
-	if time.Since(startedAt) > MAX_PS_DURATION {
-		return nil, timeAnomalyError(fmt.Errorf("ps command took %s, max allowed is %s",
-			util.FormatDuration(time.Since(startedAt)),
-			util.FormatDuration(MAX_PS_DURATION)))
+		return nil, err
 	}
 
 	// Resolve parent-child relationships
 	resolveLinks(processes)
 
-	// Without this our every-second calls to ps will mess up the launched
+	// Without this our own regular helper launches will mess up the launched
 	// commands view.
 	removeSelfChildren(processes, os.Getpid())
 
