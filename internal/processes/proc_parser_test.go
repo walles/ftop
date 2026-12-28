@@ -47,6 +47,8 @@ Threads:	1
 	age := 770*time.Second + 10*time.Millisecond
 	assert.Equal(t, proc.startTime, testProcSystemInfo.Now.Add(-age))
 
+	assert.Equal(t, *proc.startTicks, uint64(122999))
+
 	assert.Equal(t, *proc.cpuPercent, 100.0*12.9/770.01)
 	assert.Equal(t, *proc.memoryPercent, 0.5)
 }

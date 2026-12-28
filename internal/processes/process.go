@@ -36,6 +36,8 @@ const MAX_PS_DURATION = 5 * time.Second
 
 // Tolerance for matching same-PID processes across snapshots. If PIDs match and
 // start times match within this tolerance, we consider it the same process.
+//
+// Processes with exact start times have to match exactly, see SameAs().
 const SAME_PROCESS_STARTTIME_TOLERANCE = ETIME_PRECISION + MAX_PS_DURATION
 
 type Process struct {
@@ -50,6 +52,10 @@ type Process struct {
 	DeduplicationSuffix string
 
 	startTime time.Time
+
+	// Exact start time on the kernel's own clock, never changes during the life
+	// of a process. Nil if unknown, which it is for processes coming from ps.
+	startTicks *uint64
 
 	Username string
 
@@ -323,9 +329,17 @@ func (p *Process) CpuTimeString() string {
 	return util.FormatDuration(*p.CpuTime)
 }
 
+func haveExactStartTimes(a, b *Process) bool {
+	return a.startTicks != nil && b.startTicks != nil
+}
+
 func (p *Process) SameAs(other *Process) bool {
 	if p.Pid != other.Pid {
 		return false
+	}
+
+	if haveExactStartTimes(p, other) {
+		return *p.startTicks == *other.startTicks
 	}
 
 	delta := p.startTime.Sub(other.startTime).Abs()

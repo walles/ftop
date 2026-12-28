@@ -41,3 +41,37 @@ func TestBuildProcessMatches_BailsOnTimeAnomaly(t *testing.T) {
 	_, isTimeAnomaly := err.(timeAnomalyError)
 	assert.Equal(t, isTimeAnomaly, true)
 }
+
+// Start times from /proc are whole ticks, so two PIDs being reused in the same
+// frame can easily have the same sub-second delta
+func TestBuildProcessMatches_ExactStartTimesAreNoTimeAnomaly(t *testing.T) {
+	base := time.Date(2026, time.April, 20, 12, 0, 0, 0, time.UTC)
+
+	createProcess := func(pid int, ticks uint64) *Process {
+		return &Process{
+			Pid:        pid,
+			startTime:  base.Add(time.Duration(ticks) * PROC_TICK),
+			startTicks: &ticks,
+			Cmdline:    "cmd",
+		}
+	}
+
+	previous := map[int]*Process{
+		101: createProcess(101, 0),
+		102: createProcess(102, 1000),
+		103: createProcess(103, 2000),
+	}
+	current := map[int]*Process{
+		101: createProcess(101, 5042),
+		102: createProcess(102, 6042),
+		103: createProcess(103, 2000),
+	}
+
+	matches, err := buildProcessMatches(previous, current)
+	assert.Equal(t, err, nil)
+
+	assert.Equal(t, len(matches.Matched), 1)
+	assert.Equal(t, matches.Matched[103].New, current[103])
+	assert.Equal(t, len(matches.Gone), 2)
+	assert.Equal(t, len(matches.New), 2)
+}

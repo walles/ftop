@@ -200,7 +200,8 @@ func ParseProcFiles(files ProcFiles, system ProcSystemInfo) (*Process, error) {
 
 		// Round(0) strips the monotonic clock reading, which stops while the
 		// system is suspended
-		startTime: system.Now.Round(0).Add(-age),
+		startTime:  system.Now.Round(0).Add(-age),
+		startTicks: &stat.startTicks,
 
 		Username:      uidToUsername(uid),
 		cpuPercent:    &cpuPercent,
