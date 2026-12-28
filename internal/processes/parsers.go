@@ -196,6 +196,17 @@ func parseJavaCommand(argv []string) *string {
 
 		if state == "scanning" {
 			if strings.HasPrefix(component, "-Djdk.java.options=") {
+				// The value is a space separated list of options
+
+				if strings.Contains(component, " ") {
+					// We have the whole list, skip it like any other -D option
+					continue
+				}
+
+				// This is either the only option in the list, or the first one. In
+				// the latter case the command line comes from ps, and the other
+				// options follow as separate arguments. cmdlineToSlice() can't put
+				// the list back together, since ps doesn't say where it ends.
 				split := strings.SplitN(component, "=", 2)
 				if len(split) == 2 {
 					component = split[1]

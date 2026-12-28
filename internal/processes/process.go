@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -47,6 +48,12 @@ type Process struct {
 	parent   *Process
 
 	Cmdline string // "git clone git@github.com:walles/ftop.git"
+
+	// ["git", "clone", "git@github.com:walles/ftop.git"], exactly as passed to the
+	// process except for unprintable characters having been replaced. Nil if we
+	// don't know, then Cmdline is all there is. Don't modify, copies of a Process
+	// share this.
+	args []string
 
 	// "[2]", for disambiguating multiple processes with the same Command, or "" if the command is already unique
 	DeduplicationSuffix string
@@ -108,18 +115,28 @@ func (p *Process) StartTime() time.Time {
 }
 
 func (p *Process) Command() string {
+	if p.args != nil {
+		return argsToCommand(p.args)
+	}
+
 	return cmdlineToCommand(p.Cmdline, p.Pid, p.Username)
 }
 
-// Command line split into arguments, with path coalescing matching command
-// parsing. Example return value:
+// Command line split into arguments. Example return value:
 //
 //	["/usr/bin/git", "clone", "git@github.com:walles/ftop.git"]
+//
+// If we don't know the exact arguments, we guess using path coalescing, matching
+// command parsing.
 //
 // If path coalescing fails, falls back to a plain space split of the raw
 // command line string. This preserves all arguments for display purposes,
 // unlike Command() which falls back to the executable name only.
 func (p *Process) DisplayCommandLine() []string {
+	if p.args != nil {
+		return slices.Clone(p.args)
+	}
+
 	commandLine, err := cmdlineToSlice(p.Cmdline, exists)
 	if err != nil {
 		// Fall back to plain space split rather than discarding arguments.

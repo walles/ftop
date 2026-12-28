@@ -23,7 +23,8 @@ var OSX_PARENTHESIZED_PROC = regexp.MustCompile(`^\\([^()]+\\)$`)
 // Name of the Perl interpreter
 var PERL_BIN = regexp.MustCompile(`^perl[.0-9]*$`)
 
-// From command line to command name
+// From command line to command name. Keys are either command line strings, or
+// exact arguments joined by NULs, see argsToCommand().
 var commandCache = sync.Map{}
 
 type existence byte
@@ -177,8 +178,22 @@ func exists(path string) existence {
 	}
 }
 
+func isShell(executable string) bool {
+	return slices.Contains([]string{"sh", "bash", "zsh", "fish"}, filepath.Base(executable))
+}
+
+// If this returns true, what comes next is shell code. Note that the shell isn't
+// necessarily first: "sudo sh -c ..."
+func endsWithShellDashC(argv []string) bool {
+	return len(argv) >= 2 && argv[len(argv)-1] == "-c" && isShell(argv[len(argv)-2])
+}
+
 // Convert "ls dir/" into ["ls", "dir/"]. Also handle spaces, so it can convert
 // "ls My Documents/" into ["ls", "My Documents/"].
+//
+// Shell code becomes one single argument, just like when it was passed to the
+// shell: ["sh", "-c", "cd /some/dir && echo hello"]. We can't tell where the
+// code ends, so any arguments after it will be included.
 //
 // The exists function is called to check if a path exists on the filesystem. It
 // is a parameter of its own for testability reasons.
@@ -197,6 +212,11 @@ func cmdlineToSlice(cmdline string, exists func(string) existence) ([]string, er
 
 		merged = append(merged, strings.Join(baseSplit[i:i+cc], " "))
 		i += cc
+
+		if i < len(baseSplit) && endsWithShellDashC(merged) {
+			merged = append(merged, strings.Join(baseSplit[i:], " "))
+			break
+		}
 	}
 
 	return merged, nil
@@ -214,6 +234,22 @@ func cmdlineToCommand(cmdline string, pid int, user string) string {
 
 	result := cmdlineToCommandInternal(cmdline, pid, user)
 	commandCache.Store(cmdline, result)
+	return result
+}
+
+// Like cmdlineToCommand(), but for when we know the exact arguments. There must
+// be at least two of them.
+func argsToCommand(args []string) string {
+	// Command line strings have no NULs in them, so these can share a cache
+	key := strings.Join(args, "\x00")
+	cached, found := commandCache.Load(key)
+	if found {
+		return cached.(string)
+	}
+
+	// Clone because the parsers can modify what they get
+	result := argvToCommand(slices.Clone(args))
+	commandCache.Store(key, result)
 	return result
 }
 
@@ -245,24 +281,25 @@ func cmdlineToCommandInternal(cmdline string, pid int, user string) string {
 	return argvToCommand(strings.Fields(cmdline))
 }
 
-// Convert "sh -c cd /some/dir && echo hello" to just "echo hello".
+// Convert ["sh", "-c", "cd /some/dir && echo hello"] to just ["echo", "hello"].
 func stripShellPrefix(argv []string) []string {
-	shell := filepath.Base(argv[0])
-	if !slices.Contains([]string{"sh", "bash", "zsh", "fish"}, shell) {
+	if len(argv) < 3 || !isShell(argv[0]) || argv[1] != "-c" {
 		return argv
 	}
 
-	// "sh -c cd /some/dir && echo hello"
-	if len(argv) >= 6 && argv[1] == "-c" && argv[2] == "cd" && argv[4] == "&&" {
-		return argv[5:]
+	// Not a shell parser, but good enough for finding the name of the command
+	code := strings.Fields(argv[2])
+	if len(code) == 0 {
+		return argv
 	}
 
-	// "sh -c which minikube"
-	if len(argv) >= 3 && argv[1] == "-c" {
-		return argv[2:]
+	// "cd /some/dir && echo hello"
+	if len(code) >= 4 && code[0] == "cd" && code[2] == "&&" {
+		return code[3:]
 	}
 
-	return argv
+	// "which minikube"
+	return code
 }
 
 func argvToCommand(argv []string) string {

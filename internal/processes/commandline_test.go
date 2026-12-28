@@ -225,6 +225,24 @@ func TestToSliceMsEdge(t *testing.T) {
 	assert.SlicesEqual(t, result, []string{complete, "--type=gpu-process"})
 }
 
+func TestToSliceShellCode(t *testing.T) {
+	// Nothing should be checking for files in the shell code
+	exists := func(path string) existence {
+		t.Errorf("Unexpected existence check: <%s>", path)
+		return existenceError
+	}
+
+	for cmdline, expected := range map[string][]string{
+		"/bin/sh -c cd /some/dir && echo  hello": {"/bin/sh", "-c", "cd /some/dir && echo  hello"},
+		"sudo bash -c /x/y z":                    {"sudo", "bash", "-c", "/x/y z"},
+		"sh -c":                                  {"sh", "-c"},
+		"git -c a=b status":                      {"git", "-c", "a=b", "status"},
+		"bash hello.sh -c x y":                   {"bash", "hello.sh", "-c", "x", "y"},
+	} {
+		assert.SlicesEqual(t, mustCmdlineToSlice(t, cmdline, exists), expected)
+	}
+}
+
 func TestDotnetCommandline(t *testing.T) {
 	// Unclear whether "fable" is a builtin or a separate tool, go with "dotnet fable".
 	assert.Equal(t,
