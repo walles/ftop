@@ -14,7 +14,7 @@ import (
 )
 
 func getAllForPlatform() (map[int]*Process, error) {
-	return GetAllFromPs()
+	return GetAllFromProc()
 }
 
 // List all processes by reading /proc, keyed by PID. Parents and children are
