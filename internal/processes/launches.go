@@ -1,6 +1,7 @@
 package processes
 
 import (
+	"regexp"
 	"slices"
 )
 
@@ -9,6 +10,13 @@ const launchMissingParentCommand = "..."
 
 // The root of the process tree always has PID 1. Because UNIX.
 const initProcessPid = 1
+
+// Matches "[kworker/u64:12-kcryptd-252:1-1]" and "[kworker/0:1H+events]", with
+// everything before the activity in the first group.
+//
+// Rescuers, like "[kworker/R-nvme-wq]", don't match. They are named after their
+// work queues.
+var kernelWorkerWithActivity = regexp.MustCompile(`^(\[kworker/u?[0-9]+:[0-9]+[A-Z]*)[-+].*\]$`)
 
 // Tracks processes launched while ftop is running. Will be rendered as a tree,
 // with counts per node. Each node in the tree has a command name, a launch
@@ -29,6 +37,14 @@ func updateLaunches(root *LaunchNode, matching ProcessMatching) *LaunchNode {
 	return root
 }
 
+// Kernel workers change names depending on what they are doing. The same worker
+// can be "[kworker/u64:15-kcryptd-252:1-1]" one moment and
+// "[kworker/u64:15-events_unbound]" the next. Call it "[kworker/u64:15]", the
+// rest has nothing to do with what was launched.
+func launchName(process *Process) string {
+	return kernelWorkerWithActivity.ReplaceAllString(process.Command(), "$1]")
+}
+
 func incrementLaunchCount(root *LaunchNode, newlyLaunched *Process) *LaunchNode {
 	// Compute a parent chain like "init -> sshd -> bash"
 	ancestry := []*Process{}
@@ -41,7 +57,7 @@ func incrementLaunchCount(root *LaunchNode, newlyLaunched *Process) *LaunchNode 
 
 	commands := make([]string, 0, len(ancestry))
 	for _, process := range ancestry {
-		commands = append(commands, process.Command())
+		commands = append(commands, launchName(process))
 	}
 
 	rootCommand := launchRootFallbackCommand
