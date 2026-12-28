@@ -1,6 +1,7 @@
 package processes
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -138,4 +139,72 @@ func TestProcCmdlineToString(t *testing.T) {
 
 	assert.Equal(t, procCmdlineToString("", stat), "[na?me]")
 	assert.Equal(t, procCmdlineToString("\x00\x00", stat), "[na?me]")
+}
+
+func TestProcCmdlineToArgs(t *testing.T) {
+	assert.SlicesEqual(t, procCmdlineToArgs("a\x00b c\x00"), []string{"a", "b c"})
+
+	// Empty arguments are arguments too
+	assert.SlicesEqual(t, procCmdlineToArgs("a\x00\x00b\x00\x00"), []string{"a", "", "b", ""})
+
+	// No escape sequences on our users' screens
+	assert.SlicesEqual(t, procCmdlineToArgs("a\x1b[1m\x00b\nc\x00"), []string{"a?[1m", "b c"})
+
+	// These need splitting, or have nothing to split
+	for _, cmdline := range []string{
+		"",
+		"\x00\x00",
+		"bash\x00",
+		"nginx: worker process",
+		"sshd: johan\x00\x00\x00\x00",
+	} {
+		if args := procCmdlineToArgs(cmdline); args != nil {
+			t.Errorf("Expected nil for <%q>, got %q", cmdline, args)
+		}
+	}
+}
+
+func procFromCmdline(t *testing.T, cmdline string) *Process {
+	proc, err := parseProcFiles(procFiles{
+		Stat:    "123 (x) S 1 0 0 0 -1 0 0 0 0 0 1 0 0 0 20 0 1 0 99 0 0",
+		Status:  "Uid:	0	0	0	0\n",
+		Cmdline: cmdline,
+	}, testProcSystemInfo)
+	assert.Equal(t, err, nil)
+	return proc
+}
+
+// None of these paths exist, so guessing where the arguments start and end would
+// get them wrong
+func TestParseProcFiles_KeepsArguments(t *testing.T) {
+	proc := procFromCmdline(t, "/no such/my tool\x00--name\x00a b\x00\x00")
+
+	assert.SlicesEqual(t, proc.DisplayCommandLine(), []string{"/no such/my tool", "--name", "a b", ""})
+	assert.Equal(t, proc.Command(), "my tool")
+}
+
+func TestParseProcFiles_Commands(t *testing.T) {
+	for cmdline, expected := range map[string]string{
+		"python3\x00/no such/my script.py\x00arg\x00":          "my script.py",
+		"sudo\x00/no such/my tool\x00":                         "sudo my tool",
+		"nginx: worker process\x00\x00\x00":                    "nginx:",
+		"sh\x00-c\x00cd /no-such && echo hello\x00":            "echo",
+		"sh\x00-c\x00\n  cd /no-such &&\n  /bin/echo hi\n\x00": "echo",
+		"sh\x00-c\x00which minikube\x00":                       "which minikube",
+		"sudo\x00sh\x00-c\x00git status\x00":                   "sudo git status",
+	} {
+		assert.Equal(t, procFromCmdline(t, cmdline).Command(), expected)
+	}
+}
+
+// Finding the command name involves dropping arguments and login shell dashes
+func TestParseProcFiles_CommandLeavesArgumentsAlone(t *testing.T) {
+	for _, args := range [][]string{
+		{"-bash", "-l", "hello.sh"},
+		{"terraform", "-chdir=dev", "apply", "-auto-approve"},
+	} {
+		proc := procFromCmdline(t, strings.Join(args, "\x00")+"\x00")
+		_ = proc.Command()
+		assert.SlicesEqual(t, proc.DisplayCommandLine(), args)
+	}
 }

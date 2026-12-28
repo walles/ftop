@@ -104,6 +104,32 @@ func TestPreserveDyingProcessCommands(t *testing.T) {
 		assert.Equal(t, current[0].Command(), "hello.sh")
 	})
 
+	t.Run("preserves exact arguments", func(t *testing.T) {
+		args := []string{"/no such/my tool", "a b"}
+		previous := map[int]*Process{
+			1234: {
+				Pid:       1234,
+				startTime: startTime,
+				Cmdline:   "/no such/my tool a b",
+				args:      args,
+			},
+		}
+		current := []*Process{
+			{
+				Pid:       1234,
+				startTime: startTime,
+				Cmdline:   "(my tool)",
+			},
+		}
+
+		currentByPid := map[int]*Process{current[0].Pid: current[0]}
+		matches, _ := buildProcessMatches(previous, currentByPid)
+		preserveDyingProcessCommands(matches)
+
+		assert.Equal(t, current[0].Command(), "my tool")
+		assert.SlicesEqual(t, current[0].DisplayCommandLine(), args)
+	})
+
 	t.Run("does not preserve when PID is reused with different start time", func(t *testing.T) {
 		// Previous frame: bash process
 		previous := map[int]*Process{

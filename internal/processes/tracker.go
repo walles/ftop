@@ -230,5 +230,6 @@ func preserveDyingProcessCommands(matching ProcessMatching) {
 
 		// Restore the original command information
 		proc.Cmdline = match.Old.Cmdline
+		proc.args = match.Old.args
 	}
 }

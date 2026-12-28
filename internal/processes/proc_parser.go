@@ -165,6 +165,27 @@ func procCmdlineToString(cmdline string, stat *procStat) string {
 	return bracketed
 }
 
+// Get the exact arguments from the contents of /proc/<pid>/cmdline.
+//
+// Returns nil if there is at most one argument. That one can be a whole command
+// line, since some processes replace theirs with a single string: "nginx: worker
+// process". Those have to be split like command lines from ps.
+func procCmdlineToArgs(cmdline string) []string {
+	// Arguments are NUL terminated
+	args := strings.Split(strings.TrimSuffix(cmdline, "\x00"), "\x00")
+
+	// Processes replacing their command lines can leave any number of NULs after
+	// the new one
+	if strings.Join(args[1:], "") == "" {
+		return nil
+	}
+
+	for i, arg := range args {
+		args[i] = toPrintable(arg)
+	}
+	return args
+}
+
 // Parents and children are not filled in, GetAll() does that.
 func parseProcFiles(files procFiles, system procSystemInfo) (*Process, error) {
 	stat, err := parseProcStat(files.Stat)
@@ -206,5 +227,6 @@ func parseProcFiles(files procFiles, system procSystemInfo) (*Process, error) {
 		CpuTimeTotal:  &stat.cpuTime,
 		memoryPercent: &memoryPercent,
 		Cmdline:       procCmdlineToString(files.Cmdline, stat),
+		args:          procCmdlineToArgs(files.Cmdline),
 	}, nil
 }

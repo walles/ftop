@@ -23,7 +23,8 @@ var OSX_PARENTHESIZED_PROC = regexp.MustCompile(`^\\([^()]+\\)$`)
 // Name of the Perl interpreter
 var PERL_BIN = regexp.MustCompile(`^perl[.0-9]*$`)
 
-// From command line to command name
+// From command line to command name. Keys are either command line strings, or
+// exact arguments joined by NULs, see argsToCommand().
 var commandCache = sync.Map{}
 
 type existence byte
@@ -217,6 +218,22 @@ func cmdlineToCommand(cmdline string, pid int, user string) string {
 	return result
 }
 
+// Like cmdlineToCommand(), but for when we know the exact arguments. There must
+// be at least two of them.
+func argsToCommand(args []string) string {
+	// Command line strings have no NULs in them, so these can share a cache
+	key := strings.Join(args, "\x00")
+	cached, found := commandCache.Load(key)
+	if found {
+		return cached.(string)
+	}
+
+	// Clone because the parsers can modify what they get
+	result := argvToCommand(slices.Clone(args))
+	commandCache.Store(key, result)
+	return result
+}
+
 // If cmdline slicing fails, we fall back to ps -o comm= for that PID. And if
 // that fails, we fall back to whitespace splitting.
 func cmdlineToCommandInternal(cmdline string, pid int, user string) string {
@@ -250,6 +267,13 @@ func stripShellPrefix(argv []string) []string {
 	shell := filepath.Base(argv[0])
 	if !slices.Contains([]string{"sh", "bash", "zsh", "fish"}, shell) {
 		return argv
+	}
+
+	if len(argv) >= 3 && argv[1] == "-c" && strings.TrimSpace(argv[2]) != "" {
+		// With exact arguments, argv[2] is all of the shell code: "cd /some/dir &&
+		// echo hello". Split it into words. Not a shell parser, but good enough for
+		// finding the name of the command.
+		argv = slices.Concat(argv[:2], strings.Fields(argv[2]), argv[3:])
 	}
 
 	// "sh -c cd /some/dir && echo hello"
