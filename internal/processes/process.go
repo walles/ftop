@@ -53,8 +53,9 @@ type Process struct {
 
 	startTime time.Time
 
-	// Exact start time on the kernel's own clock, never changes during the life
-	// of a process. Nil if unknown, which it is for processes coming from ps.
+	// Identifies the process together with the PID, see SameAs(). Counted in
+	// PROC_TICKs since boot, so unlike startTime it's unaffected by system clock
+	// changes. Nil for processes coming from ps.
 	startTicks *uint64
 
 	Username string
